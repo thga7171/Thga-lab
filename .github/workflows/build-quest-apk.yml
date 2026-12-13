@@ -51,10 +51,10 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path . --quit
 
-      - name: Export Meta Quest 3S APK
+      - name: Install Android build template and export Meta Quest 3S APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-release "Meta Quest 3S" build/THGA-LAB-Quest3S.apk
+          godot --headless --path . --install-android-build-template --export-release "Meta Quest 3S" build/THGA-LAB-Quest3S.apk
 
       - name: Upload Quest APK
         uses: actions/upload-artifact@v4
