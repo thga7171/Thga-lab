@@ -2,13 +2,6 @@ name: Build Meta Quest APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Assets/**'
-      - 'Packages/**'
-      - 'ProjectSettings/**'
-      - '.github/workflows/build-quest-apk.yml'
 
 jobs:
   build:
@@ -27,7 +20,6 @@ jobs:
           unityVersion: 2022.3.62f1
           buildMethod: QuestApkBuild.Build
           androidAppBundle: false
-          customParameters: -quit
 
       - name: Upload Quest APK
         uses: actions/upload-artifact@v4
