@@ -1,0 +1,38 @@
+name: Build Meta Quest APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - '.github/workflows/build-quest-apk.yml'
+
+jobs:
+  build:
+    name: Build THGA LAB for Quest 3S
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Android ARM64 APK with Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          targetPlatform: Android
+          unityVersion: 2022.3.62f1
+          buildMethod: QuestApkBuild.Build
+          androidAppBundle: false
+          customParameters: -quit
+
+      - name: Upload Quest APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: THGA-LAB-Quest3S-APK
+          path: Build/THGA-LAB-Quest3S-ARM64.apk
+          if-no-files-found: error
+          retention-days: 14
