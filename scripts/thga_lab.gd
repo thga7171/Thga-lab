@@ -2,6 +2,10 @@ extends Node3D
 
 const PROP_LIFETIME := 180.0
 var xr_interface: XRInterface
+var xr_origin: XROrigin3D
+var xr_camera: XRCamera3D
+var spawn_menu: Node3D
+var locomotion_speed := 3.5
 var left_controller: XRController3D
 var right_controller: XRController3D
 var left_held: RigidBody3D
@@ -27,6 +31,7 @@ func _ready() -> void:
 	_build_lighting()
 	_build_room()
 	_build_xr_rig()
+	_build_spawn_menu()
 
 func _build_lighting() -> void:
 	var world := WorldEnvironment.new()
@@ -55,17 +60,17 @@ func _build_room() -> void:
 		_spawn_prop(Vector3(-2.5 + float(i), 0.5, -1.5), Vector3(0.45, 0.45, 0.45), Color(0.9, 0.28 + i * 0.07, 0.12))
 
 func _build_xr_rig() -> void:
-	var origin := XROrigin3D.new()
-	origin.name = "XROrigin3D"
-	add_child(origin)
-	var camera := XRCamera3D.new()
-	camera.name = "XRCamera3D"
+	xr_origin = XROrigin3D.new()
+	xr_origin.name = "XROrigin3D"
+	add_child(xr_origin)
+	xr_camera = XRCamera3D.new()
+	xr_camera.name = "XRCamera3D"
 	# The headset supplies the camera's real tracked height and position.
-	camera.position = Vector3.ZERO
-	camera.current = true
-	origin.add_child(camera)
-	left_controller = _make_controller(origin, "LeftHand", "left_hand", true)
-	right_controller = _make_controller(origin, "RightHand", "right_hand", false)
+	xr_camera.position = Vector3.ZERO
+	xr_camera.current = true
+	xr_origin.add_child(xr_camera)
+	left_controller = _make_controller(xr_origin, "LeftHand", "left_hand", true)
+	right_controller = _make_controller(xr_origin, "RightHand", "right_hand", false)
 
 func _make_controller(origin: XROrigin3D, node_name: String, tracker_name: String, is_left: bool) -> XRController3D:
 	var controller := XRController3D.new()
@@ -100,6 +105,101 @@ func _make_controller(origin: XROrigin3D, node_name: String, tracker_name: Strin
 		controller.button_pressed.connect(_on_right_button_pressed)
 		controller.button_released.connect(_on_right_button_released)
 	return controller
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(xr_origin) or not is_instance_valid(xr_camera) or not is_instance_valid(left_controller):
+		return
+	# Quest left thumbstick: move relative to the direction the headset faces.
+	var stick := left_controller.get_vector2("primary")
+	if stick.length() > 0.15:
+		var forward := -xr_camera.global_basis.z
+		forward.y = 0.0
+		forward = forward.normalized()
+		var right := xr_camera.global_basis.x
+		right.y = 0.0
+		right = right.normalized()
+		var movement := (right * stick.x + forward * -stick.y)
+		if movement.length() > 1.0:
+			movement = movement.normalized()
+		xr_origin.global_position += movement * locomotion_speed * delta
+
+func _build_spawn_menu() -> void:
+	spawn_menu = Node3D.new()
+	spawn_menu.name = "SpawnMenu"
+	spawn_menu.position = Vector3(0, -0.12, -1.15)
+	xr_camera.add_child(spawn_menu)
+	var panel := MeshInstance3D.new()
+	var panel_mesh := BoxMesh.new()
+	panel_mesh.size = Vector3(0.9, 0.62, 0.035)
+	panel.mesh = panel_mesh
+	var panel_mat := StandardMaterial3D.new()
+	panel_mat.albedo_color = Color(0.055, 0.07, 0.10, 0.94)
+	panel_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	panel.material_override = panel_mat
+	spawn_menu.add_child(panel)
+	var heading := Label3D.new()
+	heading.text = "THGA LAB  |  SPAWN"
+	heading.position = Vector3(0, 0.22, -0.03)
+	heading.font_size = 30
+	heading.pixel_size = 0.0018
+	heading.modulate = Color(1.0, 0.45, 0.12)
+	spawn_menu.add_child(heading)
+	_add_menu_button("CUBE", Vector3(-0.27, 0.02, -0.07), "cube")
+	_add_menu_button("BALL", Vector3(0, 0.02, -0.07), "ball")
+	_add_menu_button("TALL BOX", Vector3(0.27, 0.02, -0.07), "tall")
+	var hint := Label3D.new()
+	hint.text = "Aim right controller + press trigger  |  B to close"
+	hint.position = Vector3(0, -0.22, -0.04)
+	hint.font_size = 13
+	hint.pixel_size = 0.0018
+	hint.modulate = Color(0.8, 0.85, 0.9)
+	spawn_menu.add_child(hint)
+	spawn_menu.visible = false
+
+func _add_menu_button(label_text: String, pos: Vector3, spawn_type: String) -> void:
+	var button := StaticBody3D.new()
+	button.position = pos
+	button.set_meta("spawn_type", spawn_type)
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.23, 0.16, 0.055)
+	mesh_instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.85, 0.20, 0.07)
+	mesh_instance.material_override = material
+	button.add_child(mesh_instance)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.23, 0.16, 0.08)
+	collision.shape = shape
+	button.add_child(collision)
+	var label := Label3D.new()
+	label.text = label_text
+	label.position = Vector3(0, 0, -0.04)
+	label.font_size = 18
+	label.pixel_size = 0.002
+	button.add_child(label)
+	spawn_menu.add_child(button)
+
+func _select_spawn_menu_item() -> void:
+	var from := right_controller.global_position
+	var to := from + (-right_controller.global_basis.z * 5.0)
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collide_with_areas = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var collider = hit.get("collider")
+	if collider is Node and collider.has_meta("spawn_type"):
+		var kind: String = collider.get_meta("spawn_type")
+		var pos := xr_camera.global_position - xr_camera.global_basis.z * 1.0
+		match kind:
+			"cube":
+				_spawn_prop(pos, Vector3(0.35, 0.35, 0.35), Color(1.0, 0.42, 0.10))
+			"ball":
+				_spawn_prop(pos, Vector3(0.38, 0.38, 0.38), Color(0.95, 0.12, 0.12), true)
+			"tall":
+				_spawn_prop(pos, Vector3(0.3, 0.65, 0.3), Color(0.95, 0.65, 0.12))
 
 func _add_static_box(pos: Vector3, size: Vector3, tint: Color) -> void:
 	var body := StaticBody3D.new()
@@ -207,10 +307,15 @@ func _on_left_button_released(button: StringName) -> void:
 		left_held = null
 
 func _on_right_button_pressed(button: StringName) -> void:
-	if button == &"grip_click":
+	if button == &"by_button":
+		spawn_menu.visible = not spawn_menu.visible
+	elif button == &"grip_click":
 		right_held = _grab_from(right_nearby, right_controller)
 	elif button == &"trigger_click":
-		_spawn_prop(right_controller.global_position - right_controller.global_basis.z * 0.45, Vector3(0.28, 0.28, 0.28), Color(0.95, 0.12, 0.12), true)
+		if spawn_menu.visible:
+			_select_spawn_menu_item()
+		else:
+			_spawn_prop(right_controller.global_position - right_controller.global_basis.z * 0.45, Vector3(0.28, 0.28, 0.28), Color(0.95, 0.12, 0.12), true)
 	elif button == &"ax_button":
 		_spawn_prop(right_controller.global_position - right_controller.global_basis.z * 0.45, Vector3(0.3, 0.5, 0.3), Color(0.95, 0.65, 0.12))
 
