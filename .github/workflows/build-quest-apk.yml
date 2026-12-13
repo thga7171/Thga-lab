@@ -1,30 +1,61 @@
-name: Build Meta Quest APK
+name: Build THGA LAB for Meta Quest 3S
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "project.godot"
+      - "main.tscn"
+      - "scripts/**"
+      - "export_presets.cfg"
+      - ".github/workflows/build-quest-apk.yml"
 
 jobs:
   build:
-    name: Build THGA LAB for Quest 3S
-    runs-on: ubuntu-latest
+    name: Export Godot OpenXR APK
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build Android ARM64 APK with Unity
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
-          targetPlatform: Android
-          unityVersion: 2022.3.62f1
-          buildMethod: QuestApkBuild.Build
-          androidAppBundle: false
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmdline-tools;latest"
+
+      - name: Download Godot 4.6.1 and export templates
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/share/godot/export_templates/4.6.1.stable"
+          curl -L https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot"
+          curl -L https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_export_templates.tpz -o "$RUNNER_TEMP/godot/templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$RUNNER_TEMP/godot/templates"
+          cp -R "$RUNNER_TEMP/godot/templates/templates/." "$HOME/.local/share/godot/export_templates/4.6.1.stable/"
+          mv "$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          chmod +x "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+
+      - name: Import project
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Meta Quest 3S APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-release "Meta Quest 3S" build/THGA-LAB-Quest3S.apk
 
       - name: Upload Quest APK
         uses: actions/upload-artifact@v4
         with:
           name: THGA-LAB-Quest3S-APK
-          path: Build/THGA-LAB-Quest3S-ARM64.apk
+          path: build/THGA-LAB-Quest3S.apk
           if-no-files-found: error
           retention-days: 14
