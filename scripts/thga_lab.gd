@@ -1,0 +1,193 @@
+extends Node3D
+
+const PROP_LIFETIME := 180.0
+var xr_interface: XRInterface
+var left_controller: XRController3D
+var right_controller: XRController3D
+var left_held: RigidBody3D
+var right_held: RigidBody3D
+var left_nearby: Array[Node3D] = []
+var right_nearby: Array[Node3D] = []
+
+func _ready() -> void:
+	_build_room()
+	_build_xr_rig()
+	xr_interface = XRServer.find_interface("OpenXR")
+	if xr_interface and xr_interface.is_initialized() == false:
+		if xr_interface.initialize():
+			get_viewport().use_xr = true
+			print("THGA LAB: OpenXR started.")
+		else:
+			push_warning("OpenXR could not start. Check that the app was launched inside the Quest headset.")
+
+func _build_room() -> void:
+	_add_static_box(Vector3(0, -0.15, 0), Vector3(16, 0.3, 16), Color(0.20, 0.22, 0.25))
+	_add_static_box(Vector3(0, 2, -8), Vector3(16, 4, 0.25), Color(0.28, 0.30, 0.34))
+	_add_static_box(Vector3(0, 2, 8), Vector3(16, 4, 0.25), Color(0.28, 0.30, 0.34))
+	_add_static_box(Vector3(-8, 2, 0), Vector3(0.25, 4, 16), Color(0.28, 0.30, 0.34))
+	_add_static_box(Vector3(8, 2, 0), Vector3(0.25, 4, 16), Color(0.28, 0.30, 0.34))
+	for i in range(6):
+		_spawn_prop(Vector3(-2.5 + float(i), 0.5, -1.5), Vector3(0.45, 0.45, 0.45), Color(0.9, 0.28 + i * 0.07, 0.12))
+
+func _build_xr_rig() -> void:
+	var origin := XROrigin3D.new()
+	origin.name = "XROrigin3D"
+	add_child(origin)
+	var camera := XRCamera3D.new()
+	camera.name = "XRCamera3D"
+	camera.position.y = 1.65
+	origin.add_child(camera)
+	left_controller = _make_controller(origin, "LeftHand", "left_hand", true)
+	right_controller = _make_controller(origin, "RightHand", "right_hand", false)
+
+func _make_controller(origin: XROrigin3D, node_name: String, tracker_name: String, is_left: bool) -> XRController3D:
+	var controller := XRController3D.new()
+	controller.name = node_name
+	controller.tracker = StringName(tracker_name)
+	origin.add_child(controller)
+	var hand_mesh := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.065
+	sphere.height = 0.13
+	hand_mesh.mesh = sphere
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(1.0, 0.42, 0.12) if is_left else Color(0.95, 0.12, 0.12)
+	hand_mesh.material_override = material
+	controller.add_child(hand_mesh)
+	var grab_area := Area3D.new()
+	grab_area.name = "GrabArea"
+	var shape_node := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 0.22
+	shape_node.shape = shape
+	grab_area.add_child(shape_node)
+	controller.add_child(grab_area)
+	if is_left:
+		grab_area.body_entered.connect(_on_left_body_entered)
+		grab_area.body_exited.connect(_on_left_body_exited)
+		controller.button_pressed.connect(_on_left_button_pressed)
+		controller.button_released.connect(_on_left_button_released)
+	else:
+		grab_area.body_entered.connect(_on_right_body_entered)
+		grab_area.body_exited.connect(_on_right_body_exited)
+		controller.button_pressed.connect(_on_right_button_pressed)
+		controller.button_released.connect(_on_right_button_released)
+	return controller
+
+func _add_static_box(pos: Vector3, size: Vector3, tint: Color) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	mesh_instance.material_override = material
+	body.add_child(mesh_instance)
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	collision.shape = box
+	body.add_child(collision)
+	add_child(body)
+
+func _spawn_prop(pos: Vector3, size: Vector3, tint: Color, sphere: bool = false) -> void:
+	var body := RigidBody3D.new()
+	body.name = "SandboxProp"
+	body.position = pos
+	body.mass = 1.0
+	body.continuous_cd = true
+	var mesh_instance := MeshInstance3D.new()
+	if sphere:
+		var mesh := SphereMesh.new()
+		mesh.radius = size.x * 0.5
+		mesh.height = size.x
+		mesh_instance.mesh = mesh
+	else:
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		mesh_instance.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.roughness = 0.8
+	mesh_instance.material_override = material
+	body.add_child(mesh_instance)
+	var collision := CollisionShape3D.new()
+	if sphere:
+		var shape := SphereShape3D.new()
+		shape.radius = size.x * 0.5
+		collision.shape = shape
+	else:
+		var shape := BoxShape3D.new()
+		shape.size = size
+		collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+	get_tree().create_timer(PROP_LIFETIME).timeout.connect(body.queue_free)
+
+func _nearest_prop(items: Array[Node3D]) -> RigidBody3D:
+	var nearest: RigidBody3D
+	var best := INF
+	for item in items:
+		if is_instance_valid(item) and item is RigidBody3D:
+			var distance := item.global_position.distance_to(left_controller.global_position)
+			if distance < best:
+				best = distance
+				nearest = item
+	return nearest
+
+func _grab_from(items: Array[Node3D], controller: XRController3D) -> RigidBody3D:
+	var nearest: RigidBody3D
+	var best := INF
+	for item in items:
+		if is_instance_valid(item) and item is RigidBody3D:
+			var distance := item.global_position.distance_to(controller.global_position)
+			if distance < best:
+				best = distance
+				nearest = item
+	if nearest and best <= 0.35:
+		nearest.freeze = true
+		nearest.reparent(controller, true)
+		nearest.position = Vector3(0, 0, -0.22)
+		return nearest
+	return null
+
+func _release(body: RigidBody3D, controller: XRController3D) -> void:
+	if is_instance_valid(body):
+		body.reparent(self, true)
+		body.freeze = false
+		body.linear_velocity = -controller.global_basis.z * 2.0
+
+func _on_left_body_entered(body: Node3D) -> void:
+	if body not in left_nearby: left_nearby.append(body)
+func _on_left_body_exited(body: Node3D) -> void:
+	left_nearby.erase(body)
+func _on_right_body_entered(body: Node3D) -> void:
+	if body not in right_nearby: right_nearby.append(body)
+func _on_right_body_exited(body: Node3D) -> void:
+	right_nearby.erase(body)
+
+func _on_left_button_pressed(button: StringName) -> void:
+	if button == &"grip_click":
+		left_held = _grab_from(left_nearby, left_controller)
+	elif button == &"trigger_click":
+		_spawn_prop(left_controller.global_position - left_controller.global_basis.z * 0.45, Vector3(0.35, 0.35, 0.35), Color(1.0, 0.45, 0.12))
+
+func _on_left_button_released(button: StringName) -> void:
+	if button == &"grip_click":
+		_release(left_held, left_controller)
+		left_held = null
+
+func _on_right_button_pressed(button: StringName) -> void:
+	if button == &"grip_click":
+		right_held = _grab_from(right_nearby, right_controller)
+	elif button == &"trigger_click":
+		_spawn_prop(right_controller.global_position - right_controller.global_basis.z * 0.45, Vector3(0.28, 0.28, 0.28), Color(0.95, 0.12, 0.12), true)
+	elif button == &"ax_button":
+		_spawn_prop(right_controller.global_position - right_controller.global_basis.z * 0.45, Vector3(0.3, 0.5, 0.3), Color(0.95, 0.65, 0.12))
+
+func _on_right_button_released(button: StringName) -> void:
+	if button == &"grip_click":
+		_release(right_held, right_controller)
+		right_held = null
