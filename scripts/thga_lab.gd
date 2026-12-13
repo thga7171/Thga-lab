@@ -140,7 +140,7 @@ func _build_spawn_menu() -> void:
 	xr_camera.add_child(spawn_menu)
 	var panel := MeshInstance3D.new()
 	var panel_mesh := BoxMesh.new()
-	panel_mesh.size = Vector3(1.18, 0.96, 0.035)
+	panel_mesh.size = Vector3(1.42, 1.18, 0.035)
 	panel.mesh = panel_mesh
 	var panel_mat := StandardMaterial3D.new()
 	panel_mat.albedo_color = Color(0.055, 0.07, 0.10, 0.94)
@@ -148,34 +148,42 @@ func _build_spawn_menu() -> void:
 	panel.material_override = panel_mat
 	spawn_menu.add_child(panel)
 	var heading := Label3D.new()
-	heading.text = "THGA LAB  |  SPAWN"
-	heading.position = Vector3(0, 0.38, -0.03)
-	heading.font_size = 30
+	heading.text = "THGA LAB  |  SPAWN MENU"
+	heading.position = Vector3(0, 0.48, -0.03)
+	heading.font_size = 27
 	heading.pixel_size = 0.0018
 	heading.modulate = Color(1.0, 0.45, 0.12)
 	spawn_menu.add_child(heading)
-	_add_menu_button("CUBE", Vector3(-0.38, 0.18, -0.07), "cube")
-	_add_menu_button("BALL", Vector3(0, 0.18, -0.07), "ball")
-	_add_menu_button("TALL BOX", Vector3(0.38, 0.18, -0.07), "tall")
-	_add_menu_button("DUMMY", Vector3(-0.38, -0.12, -0.07), "dummy")
-	_add_menu_button("GRAPPLE", Vector3(0, -0.12, -0.07), "grapple")
-	_add_menu_button("BATON", Vector3(0.38, -0.12, -0.07), "baton")
+	_add_menu_button("CUBE\nPhysics box", Vector3(-0.46, 0.23, -0.07), "cube")
+	_add_menu_button("BALL\nBouncy sphere", Vector3(0, 0.23, -0.07), "ball")
+	_add_menu_button("TALL BOX\nTall physics prop", Vector3(0.46, 0.23, -0.07), "tall")
+	_add_menu_button("DUMMY\nTraining target", Vector3(-0.46, -0.12, -0.07), "dummy")
+	_add_menu_button("GRAPPLE\nToggle pull tool", Vector3(0, -0.12, -0.07), "grapple")
+	_add_menu_button("BATON\nPractice prop", Vector3(0.46, -0.12, -0.07), "baton")
 	var hint := Label3D.new()
-	hint.text = "Aim + trigger to select  |  B to close"
-	hint.position = Vector3(0, -0.39, -0.04)
+	hint.text = "Point RIGHT hand at an item + press TRIGGER  |  B closes menu"
+	hint.position = Vector3(0, -0.49, -0.04)
 	hint.font_size = 13
 	hint.pixel_size = 0.0018
 	hint.modulate = Color(0.8, 0.85, 0.9)
 	spawn_menu.add_child(hint)
+	var spawn_status := Label3D.new()
+	spawn_status.name = "SpawnStatus"
+	spawn_status.text = "READY: 6 ITEMS"
+	spawn_status.position = Vector3(0, -0.30, -0.04)
+	spawn_status.font_size = 13
+	spawn_status.pixel_size = 0.0018
+	spawn_status.modulate = Color(0.35, 1.0, 0.55)
+	spawn_menu.add_child(spawn_status)
 	var grapple_status := Label3D.new()
 	grapple_status.name = "GrappleStatus"
 	grapple_status.text = "GRAPPLE: OFF"
-	grapple_status.position = Vector3(0, -0.29, -0.04)
+	grapple_status.position = Vector3(0, -0.38, -0.04)
 	grapple_status.font_size = 13
 	grapple_status.pixel_size = 0.0018
 	grapple_status.modulate = Color(1.0, 0.7, 0.25)
 	spawn_menu.add_child(grapple_status)
-	spawn_menu.visible = false
+	spawn_menu.visible = true
 
 func _add_menu_button(label_text: String, pos: Vector3, spawn_type: String) -> void:
 	var button := StaticBody3D.new()
@@ -183,7 +191,7 @@ func _add_menu_button(label_text: String, pos: Vector3, spawn_type: String) -> v
 	button.set_meta("spawn_type", spawn_type)
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.23, 0.16, 0.055)
+	mesh.size = Vector3(0.40, 0.25, 0.055)
 	mesh_instance.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.85, 0.20, 0.07)
@@ -191,14 +199,14 @@ func _add_menu_button(label_text: String, pos: Vector3, spawn_type: String) -> v
 	button.add_child(mesh_instance)
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(0.23, 0.16, 0.08)
+	shape.size = Vector3(0.42, 0.27, 0.10)
 	collision.shape = shape
 	button.add_child(collision)
 	var label := Label3D.new()
 	label.text = label_text
 	label.position = Vector3(0, 0, -0.04)
-	label.font_size = 18
-	label.pixel_size = 0.002
+	label.font_size = 15
+	label.pixel_size = 0.0018
 	button.add_child(label)
 	spawn_menu.add_child(button)
 
@@ -230,6 +238,9 @@ func _select_spawn_menu_item() -> void:
 					status_label.text = "GRAPPLE: " + ("ON" if grapple_enabled else "OFF")
 			"baton":
 				_spawn_prop(pos, Vector3(0.12, 0.8, 0.12), Color(0.95, 0.48, 0.08))
+		var status_label := spawn_menu.get_node_or_null("SpawnStatus") as Label3D
+		if status_label:
+			status_label.text = "SELECTED: " + kind.to_upper()
 
 
 func _spawn_dummy(pos: Vector3) -> void:
