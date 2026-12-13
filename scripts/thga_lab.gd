@@ -6,6 +6,9 @@ var xr_origin: XROrigin3D
 var xr_camera: XRCamera3D
 var spawn_menu: Node3D
 var locomotion_speed := 3.5
+var grapple_enabled := false
+var grapple_active := false
+var grapple_target := Vector3.ZERO
 var left_controller: XRController3D
 var right_controller: XRController3D
 var left_held: RigidBody3D
@@ -122,6 +125,13 @@ func _process(delta: float) -> void:
 		if movement.length() > 1.0:
 			movement = movement.normalized()
 		xr_origin.global_position += movement * locomotion_speed * delta
+	if grapple_active:
+		var pull := grapple_target - xr_origin.global_position
+		pull.y = 0.0
+		if pull.length() <= 1.25:
+			grapple_active = false
+		else:
+			xr_origin.global_position += pull.normalized() * 8.0 * delta
 
 func _build_spawn_menu() -> void:
 	spawn_menu = Node3D.new()
@@ -130,7 +140,7 @@ func _build_spawn_menu() -> void:
 	xr_camera.add_child(spawn_menu)
 	var panel := MeshInstance3D.new()
 	var panel_mesh := BoxMesh.new()
-	panel_mesh.size = Vector3(0.9, 0.62, 0.035)
+	panel_mesh.size = Vector3(1.18, 0.96, 0.035)
 	panel.mesh = panel_mesh
 	var panel_mat := StandardMaterial3D.new()
 	panel_mat.albedo_color = Color(0.055, 0.07, 0.10, 0.94)
@@ -139,21 +149,32 @@ func _build_spawn_menu() -> void:
 	spawn_menu.add_child(panel)
 	var heading := Label3D.new()
 	heading.text = "THGA LAB  |  SPAWN"
-	heading.position = Vector3(0, 0.22, -0.03)
+	heading.position = Vector3(0, 0.38, -0.03)
 	heading.font_size = 30
 	heading.pixel_size = 0.0018
 	heading.modulate = Color(1.0, 0.45, 0.12)
 	spawn_menu.add_child(heading)
-	_add_menu_button("CUBE", Vector3(-0.27, 0.02, -0.07), "cube")
-	_add_menu_button("BALL", Vector3(0, 0.02, -0.07), "ball")
-	_add_menu_button("TALL BOX", Vector3(0.27, 0.02, -0.07), "tall")
+	_add_menu_button("CUBE", Vector3(-0.38, 0.18, -0.07), "cube")
+	_add_menu_button("BALL", Vector3(0, 0.18, -0.07), "ball")
+	_add_menu_button("TALL BOX", Vector3(0.38, 0.18, -0.07), "tall")
+	_add_menu_button("DUMMY", Vector3(-0.38, -0.12, -0.07), "dummy")
+	_add_menu_button("GRAPPLE", Vector3(0, -0.12, -0.07), "grapple")
+	_add_menu_button("BATON", Vector3(0.38, -0.12, -0.07), "baton")
 	var hint := Label3D.new()
-	hint.text = "Aim right controller + press trigger  |  B to close"
-	hint.position = Vector3(0, -0.22, -0.04)
+	hint.text = "Aim + trigger to select  |  B to close"
+	hint.position = Vector3(0, -0.39, -0.04)
 	hint.font_size = 13
 	hint.pixel_size = 0.0018
 	hint.modulate = Color(0.8, 0.85, 0.9)
 	spawn_menu.add_child(hint)
+	var grapple_status := Label3D.new()
+	grapple_status.name = "GrappleStatus"
+	grapple_status.text = "GRAPPLE: OFF"
+	grapple_status.position = Vector3(0, -0.29, -0.04)
+	grapple_status.font_size = 13
+	grapple_status.pixel_size = 0.0018
+	grapple_status.modulate = Color(1.0, 0.7, 0.25)
+	spawn_menu.add_child(grapple_status)
 	spawn_menu.visible = false
 
 func _add_menu_button(label_text: String, pos: Vector3, spawn_type: String) -> void:
@@ -200,6 +221,117 @@ func _select_spawn_menu_item() -> void:
 				_spawn_prop(pos, Vector3(0.38, 0.38, 0.38), Color(0.95, 0.12, 0.12), true)
 			"tall":
 				_spawn_prop(pos, Vector3(0.3, 0.65, 0.3), Color(0.95, 0.65, 0.12))
+			"dummy":
+				_spawn_dummy(pos)
+			"grapple":
+				grapple_enabled = not grapple_enabled
+				var status_label := spawn_menu.get_node_or_null("GrappleStatus") as Label3D
+				if status_label:
+					status_label.text = "GRAPPLE: " + ("ON" if grapple_enabled else "OFF")
+			"baton":
+				_spawn_prop(pos, Vector3(0.12, 0.8, 0.12), Color(0.95, 0.48, 0.08))
+
+
+func _spawn_dummy(pos: Vector3) -> void:
+	var dummy := StaticBody3D.new()
+	dummy.name = "TrainingDummy"
+	dummy.position = pos
+	dummy.set_meta("training_dummy", true)
+	dummy.set_meta("hits", 0)
+	var blue := StandardMaterial3D.new()
+	blue.albedo_color = Color(0.12, 0.55, 0.95)
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.22
+	torso_mesh.height = 0.9
+	torso.mesh = torso_mesh
+	torso.position = Vector3(0, 1.05, 0)
+	torso.material_override = blue
+	dummy.add_child(torso)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.17
+	head.mesh = head_mesh
+	head.position = Vector3(0, 1.62, 0)
+	head.material_override = blue
+	dummy.add_child(head)
+	for side in [-1.0, 1.0]:
+		var arm := MeshInstance3D.new()
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = 0.09
+		arm_mesh.height = 0.65
+		arm.mesh = arm_mesh
+		arm.position = Vector3(side * 0.31, 1.12, 0)
+		arm.rotation.z = side * -0.35
+		arm.material_override = blue
+		dummy.add_child(arm)
+		var leg := MeshInstance3D.new()
+		var leg_mesh := CapsuleMesh.new()
+		leg_mesh.radius = 0.11
+		leg_mesh.height = 0.72
+		leg.mesh = leg_mesh
+		leg.position = Vector3(side * 0.13, 0.38, 0)
+		leg.material_override = blue
+		dummy.add_child(leg)
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.34
+	capsule.height = 1.9
+	collision.shape = capsule
+	collision.position = Vector3(0, 0.95, 0)
+	dummy.add_child(collision)
+	var counter := Label3D.new()
+	counter.name = "HitCounter"
+	counter.text = "0 TAGS"
+	counter.position = Vector3(0, 1.95, 0)
+	counter.font_size = 22
+	counter.pixel_size = 0.003
+	counter.modulate = Color(1, 1, 1)
+	dummy.add_child(counter)
+	add_child(dummy)
+
+func _fire_tagger() -> void:
+	var from := right_controller.global_position
+	var to := from + (-right_controller.global_basis.z * 18.0)
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var point: Vector3 = hit.position
+	var marker := MeshInstance3D.new()
+	var marker_mesh := SphereMesh.new()
+	marker_mesh.radius = 0.055
+	marker_mesh.height = 0.11
+	marker.mesh = marker_mesh
+	var marker_mat := StandardMaterial3D.new()
+	marker_mat.albedo_color = Color(0.15, 0.95, 1.0)
+	marker_mat.emission_enabled = true
+	marker_mat.emission = Color(0.1, 0.8, 1.0)
+	marker.material_override = marker_mat
+	marker.global_position = point
+	add_child(marker)
+	get_tree().create_timer(0.35).timeout.connect(marker.queue_free)
+	var collider = hit.get("collider")
+	if collider is Node and collider.has_meta("training_dummy"):
+		var count := int(collider.get_meta("hits")) + 1
+		collider.set_meta("hits", count)
+		var counter := collider.get_node_or_null("HitCounter") as Label3D
+		if counter:
+			counter.text = str(count) + " TAGS"
+		for child in collider.get_children():
+			if child is MeshInstance3D and child.name != "HitCounter":
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(0.12, 0.55, 0.95) if count % 2 == 0 else Color(0.95, 0.55, 0.12)
+				child.material_override = mat
+
+func _fire_grapple() -> void:
+	var from := right_controller.global_position
+	var to := from + (-right_controller.global_basis.z * 25.0)
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		grapple_target = hit.position
+		grapple_active = true
 
 func _add_static_box(pos: Vector3, size: Vector3, tint: Color) -> void:
 	var body := StaticBody3D.new()
@@ -314,8 +446,10 @@ func _on_right_button_pressed(button: StringName) -> void:
 	elif button == &"trigger_click":
 		if spawn_menu.visible:
 			_select_spawn_menu_item()
+		elif grapple_enabled:
+			_fire_grapple()
 		else:
-			_spawn_prop(right_controller.global_position - right_controller.global_basis.z * 0.45, Vector3(0.28, 0.28, 0.28), Color(0.95, 0.12, 0.12), true)
+			_fire_tagger()
 	elif button == &"ax_button":
 		_spawn_prop(right_controller.global_position - right_controller.global_basis.z * 0.45, Vector3(0.3, 0.5, 0.3), Color(0.95, 0.65, 0.12))
 
