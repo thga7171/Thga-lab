@@ -10,6 +10,7 @@ var left_nearby: Array[Node3D] = []
 var right_nearby: Array[Node3D] = []
 
 func _ready() -> void:
+	_build_lighting()
 	_build_room()
 	_build_xr_rig()
 	xr_interface = XRServer.find_interface("OpenXR")
@@ -19,6 +20,23 @@ func _ready() -> void:
 			print("THGA LAB: OpenXR started.")
 		else:
 			push_warning("OpenXR could not start. Check that the app was launched inside the Quest headset.")
+
+func _build_lighting() -> void:
+	var world := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.035, 0.045, 0.065)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.55, 0.58, 0.65)
+	environment.ambient_light_energy = 0.8
+	world.environment = environment
+	add_child(world)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -25, 0)
+	sun.light_energy = 1.4
+	sun.shadow_enabled = true
+	add_child(sun)
 
 func _build_room() -> void:
 	_add_static_box(Vector3(0, -0.15, 0), Vector3(16, 0.3, 16), Color(0.20, 0.22, 0.25))
@@ -36,6 +54,7 @@ func _build_xr_rig() -> void:
 	var camera := XRCamera3D.new()
 	camera.name = "XRCamera3D"
 	camera.position.y = 1.65
+	camera.current = true
 	origin.add_child(camera)
 	left_controller = _make_controller(origin, "LeftHand", "left_hand", true)
 	right_controller = _make_controller(origin, "RightHand", "right_hand", false)
