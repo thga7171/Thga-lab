@@ -10,16 +10,23 @@ var left_nearby: Array[Node3D] = []
 var right_nearby: Array[Node3D] = []
 
 func _ready() -> void:
+	# Start OpenXR before creating the tracked camera and controllers.
+	xr_interface = XRServer.find_interface("OpenXR")
+	if xr_interface:
+		if not xr_interface.is_initialized():
+			if not xr_interface.initialize():
+				push_error("THGA LAB: OpenXR initialization failed.")
+		if xr_interface.is_initialized():
+			get_viewport().use_xr = true
+			print("THGA LAB: OpenXR is active.")
+		else:
+			push_error("THGA LAB: OpenXR is not active; headset view cannot start.")
+	else:
+		push_error("THGA LAB: OpenXR interface was not found.")
+
 	_build_lighting()
 	_build_room()
 	_build_xr_rig()
-	xr_interface = XRServer.find_interface("OpenXR")
-	if xr_interface and xr_interface.is_initialized() == false:
-		if xr_interface.initialize():
-			get_viewport().use_xr = true
-			print("THGA LAB: OpenXR started.")
-		else:
-			push_warning("OpenXR could not start. Check that the app was launched inside the Quest headset.")
 
 func _build_lighting() -> void:
 	var world := WorldEnvironment.new()
@@ -53,7 +60,8 @@ func _build_xr_rig() -> void:
 	add_child(origin)
 	var camera := XRCamera3D.new()
 	camera.name = "XRCamera3D"
-	camera.position.y = 1.65
+	# The headset supplies the camera's real tracked height and position.
+	camera.position = Vector3.ZERO
 	camera.current = true
 	origin.add_child(camera)
 	left_controller = _make_controller(origin, "LeftHand", "left_hand", true)
