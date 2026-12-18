@@ -9,7 +9,10 @@ var locomotion_speed := 3.5
 var vertical_velocity := 0.0
 var gravity_strength := 9.8
 var jump_velocity := 4.5
-var floor_height := -0.45
+var floor_height := -0.58
+var locomotion_velocity := Vector3.ZERO
+var locomotion_acceleration := 24.0
+var locomotion_braking := 30.0
 var previous_left_hand := Vector3.ZERO
 var previous_right_hand := Vector3.ZERO
 var hand_history_ready := false
@@ -143,7 +146,14 @@ func _process(delta: float) -> void:
 		var right_now := right_controller.global_position
 		var left_push := _get_hand_push(left_controller, previous_left_hand, left_now)
 		var right_push := _get_hand_push(right_controller, previous_right_hand, right_now)
-		xr_origin.global_position += (left_push + right_push) * arm_push_strength
+		# Smooth the arm-push velocity to reduce jitter without making movement sluggish.
+		var push_delta := (left_push + right_push) * arm_push_strength
+		var target_velocity := Vector3.ZERO
+		if delta > 0.0001:
+			target_velocity = (push_delta / delta).limit_length(7.0)
+		var response := locomotion_acceleration if target_velocity.length_squared() > 0.0001 else locomotion_braking
+		locomotion_velocity = locomotion_velocity.move_toward(target_velocity, response * delta)
+		xr_origin.global_position += locomotion_velocity * delta
 		# Refresh after moving the rig so tracking-origin movement is not mistaken for hand motion.
 		previous_left_hand = left_controller.global_position
 		previous_right_hand = right_controller.global_position
