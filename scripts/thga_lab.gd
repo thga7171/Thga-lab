@@ -6,6 +6,11 @@ var xr_origin: XROrigin3D
 var xr_camera: XRCamera3D
 var spawn_menu: Node3D
 var locomotion_speed := 3.5
+var previous_left_hand := Vector3.ZERO
+var previous_right_hand := Vector3.ZERO
+var hand_history_ready := false
+var arm_push_strength := 1.15
+var hand_contact_radius := 0.13
 var grapple_enabled := false
 var grapple_active := false
 var grapple_target := Vector3.ZERO
@@ -110,28 +115,47 @@ func _make_controller(origin: XROrigin3D, node_name: String, tracker_name: Strin
 	return controller
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(xr_origin) or not is_instance_valid(xr_camera) or not is_instance_valid(left_controller):
+	if not is_instance_valid(xr_origin) or not is_instance_valid(xr_camera) or not is_instance_valid(left_controller) or not is_instance_valid(right_controller):
 		return
-	# Quest left thumbstick: move relative to the direction the headset faces.
-	var stick := left_controller.get_vector2("primary")
-	if stick.length() > 0.15:
-		var forward := -xr_camera.global_basis.z
-		forward.y = 0.0
-		forward = forward.normalized()
-		var right := xr_camera.global_basis.x
-		right.y = 0.0
-		right = right.normalized()
-		var movement := (right * stick.x + forward * -stick.y)
-		if movement.length() > 1.0:
-			movement = movement.normalized()
-		xr_origin.global_position += movement * locomotion_speed * delta
+
+	# Gorilla-style arm locomotion: push against nearby solid surfaces with either hand.
+	if not hand_history_ready:
+		previous_left_hand = left_controller.global_position
+		previous_right_hand = right_controller.global_position
+		hand_history_ready = true
+	else:
+		var left_now := left_controller.global_position
+		var right_now := right_controller.global_position
+		var left_push := _get_hand_push(left_controller, previous_left_hand, left_now)
+		var right_push := _get_hand_push(right_controller, previous_right_hand, right_now)
+		xr_origin.global_position += (left_push + right_push) * arm_push_strength
+		# Refresh after moving the rig so tracking-origin movement is not mistaken for hand motion.
+		previous_left_hand = left_controller.global_position
+		previous_right_hand = right_controller.global_position
+
 	if grapple_active:
 		var pull := grapple_target - xr_origin.global_position
-		pull.y = 0.0
 		if pull.length() <= 1.25:
 			grapple_active = false
 		else:
 			xr_origin.global_position += pull.normalized() * 8.0 * delta
+
+func _get_hand_push(hand: XRController3D, previous_position: Vector3, current_position: Vector3) -> Vector3:
+	var hand_motion := current_position - previous_position
+	if hand_motion.length() < 0.001:
+		return Vector3.ZERO
+	var sphere := SphereShape3D.new()
+	sphere.radius = hand_contact_radius
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis.IDENTITY, current_position)
+	query.collision_mask = 1
+	query.exclude = [hand.get_rid()]
+	var contacts := get_world_3d().direct_space_state.intersect_shape(query, 8)
+	if contacts.is_empty():
+		return Vector3.ZERO
+	# Move the player opposite the hand's motion while the palm is planted.
+	return -hand_motion
 
 func _build_spawn_menu() -> void:
 	spawn_menu = Node3D.new()
