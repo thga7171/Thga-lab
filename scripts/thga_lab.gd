@@ -6,6 +6,9 @@ var xr_origin: XROrigin3D
 var xr_camera: XRCamera3D
 var spawn_menu: Node3D
 var locomotion_speed := 3.5
+var vertical_velocity := 0.0
+var gravity_strength := 9.8
+var floor_height := 0.05
 var previous_left_hand := Vector3.ZERO
 var previous_right_hand := Vector3.ZERO
 var hand_history_ready := false
@@ -117,6 +120,17 @@ func _make_controller(origin: XROrigin3D, node_name: String, tracker_name: Strin
 func _process(delta: float) -> void:
 	if not is_instance_valid(xr_origin) or not is_instance_valid(xr_camera) or not is_instance_valid(left_controller) or not is_instance_valid(right_controller):
 		return
+
+	# Gravity and floor support for the XR player origin.
+	if xr_origin.global_position.y > floor_height or vertical_velocity > 0.0:
+		vertical_velocity -= gravity_strength * delta
+		xr_origin.global_position.y += vertical_velocity * delta
+		if xr_origin.global_position.y <= floor_height:
+			xr_origin.global_position.y = floor_height
+			vertical_velocity = 0.0
+	else:
+		xr_origin.global_position.y = floor_height
+		vertical_velocity = 0.0
 
 	# Gorilla-style arm locomotion: push against nearby solid surfaces with either hand.
 	if not hand_history_ready:
