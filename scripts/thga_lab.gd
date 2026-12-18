@@ -142,19 +142,31 @@ func _process(delta: float) -> void:
 
 func _get_hand_push(hand: XRController3D, previous_position: Vector3, current_position: Vector3) -> Vector3:
 	var hand_motion := current_position - previous_position
-	if hand_motion.length() < 0.001:
+	if hand_motion.length() < 0.0005:
 		return Vector3.ZERO
+
 	var sphere := SphereShape3D.new()
 	sphere.radius = hand_contact_radius
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = sphere
-	query.transform = Transform3D(Basis.IDENTITY, current_position)
+	query.transform = Transform3D(Basis.IDENTITY, previous_position)
+	query.motion = hand_motion
 	query.collision_mask = 1
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
 	query.exclude = [hand.get_rid()]
-	var contacts := get_world_3d().direct_space_state.intersect_shape(query, 8)
-	if contacts.is_empty():
+
+	var space := get_world_3d().direct_space_state
+	var sweep := space.cast_motion(query)
+	var touching_at_start := space.intersect_shape(query, 4)
+	var made_contact := not touching_at_start.is_empty() or (sweep.size() >= 2 and sweep[0] < 0.999)
+
+	if not made_contact:
 		return Vector3.ZERO
-	# Move the player opposite the hand's motion while the palm is planted.
+
+	# Push the tracking origin opposite the hand movement, like arm-swing locomotion.
+	# Using the whole hand delta makes the push noticeable instead of only applying
+	# the tiny part of the movement that penetrated the surface.
 	return -hand_motion
 
 func _build_spawn_menu() -> void:
