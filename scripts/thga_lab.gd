@@ -8,7 +8,8 @@ var spawn_menu: Node3D
 var locomotion_speed := 3.5
 var vertical_velocity := 0.0
 var gravity_strength := 9.8
-var floor_height := 0.05
+var jump_velocity := 4.5
+var floor_height := 0.0
 var previous_left_hand := Vector3.ZERO
 var previous_right_hand := Vector3.ZERO
 var hand_history_ready := false
@@ -489,6 +490,9 @@ func _on_right_body_exited(body: Node3D) -> void:
 	right_nearby.erase(body)
 
 func _on_left_button_pressed(button: StringName) -> void:
+	if button == &"ax_button" and xr_origin.global_position.y <= floor_height + 0.02:
+		vertical_velocity = jump_velocity
+		return
 	if button == &"grip_click":
 		left_held = _grab_from(left_nearby, left_controller)
 	elif button == &"trigger_click":
