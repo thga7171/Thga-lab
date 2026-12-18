@@ -9,6 +9,8 @@ var locomotion_speed := 3.5
 var vertical_velocity := 0.0
 var gravity_strength := 9.8
 var jump_velocity := 4.5
+var hand_jump_threshold := 1.8
+var hand_jump_cooldown := 0.0
 var floor_height := -0.58
 var locomotion_velocity := Vector3.ZERO
 var locomotion_acceleration := 24.0
@@ -126,6 +128,7 @@ func _process(delta: float) -> void:
 		return
 
 	# Gravity and floor support for the XR player origin.
+	hand_jump_cooldown = maxf(0.0, hand_jump_cooldown - delta)
 	if xr_origin.global_position.y > floor_height or vertical_velocity > 0.0:
 		vertical_velocity -= gravity_strength * delta
 		xr_origin.global_position.y += vertical_velocity * delta
@@ -144,6 +147,14 @@ func _process(delta: float) -> void:
 	else:
 		var left_now := left_controller.global_position
 		var right_now := right_controller.global_position
+		var left_hand_velocity := (left_now - previous_left_hand) / maxf(delta, 0.0001)
+		var right_hand_velocity := (right_now - previous_right_hand) / maxf(delta, 0.0001)
+		var downward_throw_speed := maxf(-left_hand_velocity.y, -right_hand_velocity.y)
+		# A quick downward hand throw from the floor creates a stronger jump.
+		var grounded := xr_origin.global_position.y <= floor_height + 0.025 and vertical_velocity <= 0.0
+		if grounded and hand_jump_cooldown <= 0.0 and downward_throw_speed >= hand_jump_threshold:
+			vertical_velocity = minf(jump_velocity + (downward_throw_speed - hand_jump_threshold) * 1.15, 8.5)
+			hand_jump_cooldown = 0.35
 		var left_push := _get_hand_push(left_controller, previous_left_hand, left_now)
 		var right_push := _get_hand_push(right_controller, previous_right_hand, right_now)
 		# Smooth the arm-push velocity to reduce jitter without making movement sluggish.
