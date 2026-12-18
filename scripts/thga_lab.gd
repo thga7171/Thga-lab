@@ -156,30 +156,36 @@ func _process(delta: float) -> void:
 			xr_origin.global_position += pull.normalized() * 8.0 * delta
 
 func _get_hand_push(hand: XRController3D, previous_position: Vector3, current_position: Vector3) -> Vector3:
-	# Only let a low hand push the player. This avoids requiring the palm to
-	# penetrate the floor collider, which was preventing movement entirely.
+	# Sweep a virtual palm from its previous tracked position to its new one.
+	# When it hits the floor or a wall, move the rig opposite the hand stroke
+	# so the palm stays planted instead of passing through the surface.
 	var hand_motion := current_position - previous_position
 	if hand_motion.length() < 0.0005:
 		return Vector3.ZERO
 
-	var near_floor := current_position.y <= 0.95
-	var sphere := SphereShape3D.new()
-	sphere.radius = hand_contact_radius
+	var palm_shape := SphereShape3D.new()
+	palm_shape.radius = 0.12
 	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = sphere
-	query.transform = Transform3D(Basis.IDENTITY, current_position)
+	query.shape = palm_shape
+	query.transform = Transform3D(Basis.IDENTITY, previous_position)
+	query.motion = hand_motion
 	query.collision_mask = 1
 	query.collide_with_bodies = true
 	query.collide_with_areas = false
-	query.exclude = [hand.get_rid()]
-	var touching_surface := not get_world_3d().direct_space_state.intersect_shape(query, 4).is_empty()
 
-	if not near_floor and not touching_surface:
+	var space := get_world_3d().direct_space_state
+	var sweep := space.cast_motion(query)
+	var hit_surface := not sweep.is_empty() and sweep[0] < 0.999
+
+	# Also detect a palm that is already resting against or slightly inside a surface.
+	if not hit_surface:
+		query.transform = Transform3D(Basis.IDENTITY, current_position)
+		query.motion = Vector3.ZERO
+		hit_surface = not space.intersect_shape(query, 4).is_empty()
+
+	if not hit_surface:
 		return Vector3.ZERO
 
-	# Flatten floor pushes slightly so arm strokes drive the player across the floor.
-	if near_floor:
-		hand_motion.y *= 0.35
 	return -hand_motion
 
 func _build_spawn_menu() -> void:
